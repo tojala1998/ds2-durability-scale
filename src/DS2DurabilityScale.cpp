@@ -47,9 +47,11 @@ const uint8_t kDurRingHit[] = {
 // ---- settings ----
 struct Settings {
     float scale = 0.0f;       // multiplier applied to durability LOSS. 0 = none, 0.01 = 100x durability.
-    bool weapons = true;
-    bool armor = true;
-    bool rings = true;
+    // Per-type multipliers (WeaponScale / ArmorScale / RingScale). A type whose scale is exactly 1 is left alone.
+    float scale_w = 0.0f, scale_a = 0.0f, scale_r = 0.0f;
+    bool weapons = true;      // derived: scale_w != 1
+    bool armor = true;        // derived: scale_a != 1
+    bool rings = true;        // derived: scale_r != 1
     int sign = 0;             // 0 = scale only negative deltas (loss), 1 = only positive, 2 = both
     int log_samples = 40;     // log the first N hook calls so the sign convention can be verified
 };
@@ -85,9 +87,23 @@ void load_settings() {
     GetPrivateProfileStringA("Durability", "Scale", "0", buf, sizeof(buf), ini.c_str());
     g_set.scale = static_cast<float>(atof(buf));
     if (g_set.scale < 0.0f) g_set.scale = 0.0f;
-    g_set.weapons = GetPrivateProfileIntA("Durability", "Weapons", 1, ini.c_str()) != 0;
-    g_set.armor = GetPrivateProfileIntA("Durability", "Armor", 1, ini.c_str()) != 0;
-    g_set.rings = GetPrivateProfileIntA("Durability", "Rings", 1, ini.c_str()) != 0;
+    // Per-type scale. If the new key is missing (a 1.0.0 ini), fall back to the old behaviour:
+    // the shared Scale, or vanilla (1) when that type's old on/off switch was 0.
+    auto per_type = [&](const char* key, const char* old_toggle) -> float {
+        char b[64]{};
+        GetPrivateProfileStringA("Durability", key, "", b, sizeof(b), ini.c_str());
+        float v;
+        if (b[0]) v = static_cast<float>(atof(b));
+        else if (GetPrivateProfileIntA("Durability", old_toggle, 1, ini.c_str()) == 0) v = 1.0f;
+        else v = g_set.scale;
+        return v < 0.0f ? 0.0f : v;
+    };
+    g_set.scale_w = per_type("WeaponScale", "Weapons");
+    g_set.scale_a = per_type("ArmorScale", "Armor");
+    g_set.scale_r = per_type("RingScale", "Rings");
+    g_set.weapons = g_set.scale_w != 1.0f;
+    g_set.armor = g_set.scale_a != 1.0f;
+    g_set.rings = g_set.scale_r != 1.0f;
     g_set.sign = GetPrivateProfileIntA("Durability", "SignMode", 0, ini.c_str());
     g_set.log_samples = GetPrivateProfileIntA("Durability", "LogSamples", 40, ini.c_str());
 }
@@ -181,12 +197,12 @@ uint8_t* find_unique(const uint8_t* pat, size_t n, const char* name) {
 using DurFn = bool(__fastcall*)(void* self, int slot, float damage, unsigned char flag);
 Hook g_weapon, g_armor, g_ring, g_ringhit;
 
-inline float adjust(const char* tag, float d, bool always) {
+inline float adjust(const char* tag, float d, bool always, float scale) {
     float out = d;
     if (always) {
-        out = d * g_set.scale;
+        out = d * scale;
     } else if ((g_set.sign == 0 && d < 0.0f) || (g_set.sign == 1 && d > 0.0f) || g_set.sign == 2) {
-        out = d * g_set.scale;
+        out = d * scale;
     }
     if (g_samples.load(std::memory_order_relaxed) < g_set.log_samples && d != 0.0f) {
         if (g_samples.fetch_add(1) < g_set.log_samples) {
@@ -197,23 +213,23 @@ inline float adjust(const char* tag, float d, bool always) {
 }
 
 bool __fastcall hk_weapon(void* self, int slot, float damage, unsigned char flag) {
-    return reinterpret_cast<DurFn>(g_weapon.trampoline)(self, slot, adjust("weapon", damage, false), flag);
+    return reinterpret_cast<DurFn>(g_weapon.trampoline)(self, slot, adjust("weapon", damage, false, g_set.scale_w), flag);
 }
 bool __fastcall hk_armor(void* self, int slot, float damage, unsigned char flag) {
-    return reinterpret_cast<DurFn>(g_armor.trampoline)(self, slot, adjust("armor", damage, false), flag);
+    return reinterpret_cast<DurFn>(g_armor.trampoline)(self, slot, adjust("armor", damage, false, g_set.scale_a), flag);
 }
 bool __fastcall hk_ring(void* self, int slot, float damage, unsigned char flag) {
-    return reinterpret_cast<DurFn>(g_ring.trampoline)(self, slot, adjust("ring", damage, false), flag);
+    return reinterpret_cast<DurFn>(g_ring.trampoline)(self, slot, adjust("ring", damage, false, g_set.scale_r), flag);
 }
 // Ring on-hit entry: xmm2 is a hit factor multiplied into the loss (not a final signed delta).
 bool __fastcall hk_ringhit(void* self, int slot, float damage, unsigned char flag) {
-    return reinterpret_cast<DurFn>(g_ringhit.trampoline)(self, slot, adjust("ringhit", damage, true), flag);
+    return reinterpret_cast<DurFn>(g_ringhit.trampoline)(self, slot, adjust("ringhit", damage, true, g_set.scale_r), flag);
 }
 
 DWORD WINAPI worker(LPVOID) {
     load_settings();
-    logf("DS2DurabilityScale starting. Scale=%g Weapons=%d Armor=%d Rings=%d SignMode=%d", g_set.scale,
-         g_set.weapons, g_set.armor, g_set.rings, g_set.sign);
+    logf("DS2DurabilityScale starting. WeaponScale=%g ArmorScale=%g RingScale=%g (a type at exactly 1 is left alone) "
+         "SignMode=%d", g_set.scale_w, g_set.scale_a, g_set.scale_r, g_set.sign);
 
     // Wait for the game's code to be readable and the signatures to be present.
     uint8_t *w = nullptr, *a = nullptr, *r = nullptr, *rh = nullptr;

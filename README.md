@@ -6,27 +6,28 @@
 DS2 Durability Scale stops your equipment from wearing out in Dark Souls II: Scholar of the First Sin, or slows the wear by any multiplier you choose. Set the number once in the ini and it applies automatically every time you launch. Weapons, armor and rings are covered. Only the loss is changed, so repairs and everything else work like the stock game. It runs inside your own game only, changes nothing on disk, and nobody else needs it installed.
 
 ## Installation instructions
-1. Download `DS2-Durability-Scale-1.0.0.zip` from the Releases page, or take `DS2DurabilityScale.dll` and `DS2DurabilityScale.ini` from the `dist` folder.
+1. Download `DS2-Durability-Scale-1.1.0.zip` from the Releases page, or take `DS2DurabilityScale.dll` and `DS2DurabilityScale.ini` from the `dist` folder.
 2. Copy `DS2DurabilityScale.dll` and `DS2DurabilityScale.ini` into the game's `Game\dllMods` folder (the `Game` folder is next to `DarkSoulsII.exe`).
 3. If you use DS2-FPS-Unlock, open its ini and set `DurabilityFix = false`. It hooks the same functions and the two will conflict.
 4. Start the game OFFLINE and load your character.
 
-To change the amount, edit `DS2DurabilityScale.ini` with the game closed.
+To change the amount, edit `DS2DurabilityScale.ini` with the game closed, or replace it with one of the preset inis (No Durability Loss, 2x, 10x) from the Releases page.
 To check it works, hit something, then open `DS2DurabilityScale.log` in `Game\dllMods`. You should see lines like `delta=-0.2 -> -0`.
 To uninstall, delete `DS2DurabilityScale.dll` and `DS2DurabilityScale.ini` from `Game\dllMods`.
 
 ## Main features
 - `Scale = 0` removes durability loss completely (default).
 - `Scale = 0.5` gives 2x durability, `Scale = 0.01` gives 100x, `Scale = 2` gives half durability (wears twice as fast), `Scale = 1` is vanilla. Any number from 0 up works. It scales how much durability you lose, it does not set the durability number itself.
-- Weapons, armor and rings can each be switched on or off in the ini.
+- Weapons, armor and rings can each get their own multiplier (`WeaponScale`, `ArmorScale`, `RingScale`). Leave a line blank and it uses the global `Scale`.
+- Preset inis: No Durability Loss, 2x Durability and 10x Durability. Replace your ini with one and restart the game.
 - An optional log (`LogSamples` in the ini, set 0 to turn it off) records the first changes it makes so you can verify it works.
 - Open source (MIT).
 
 ### Settings (`DS2DurabilityScale.ini`)
 | Key | Meaning |
 |---|---|
-| `Scale` | Multiplier on durability **loss**. `0` = none, `0.5` = 2x durability, `0.01` = 100x, `1` = vanilla, `2` = half durability. |
-| `Weapons` / `Armor` / `Rings` | `1` / `0` to include or exclude each. |
+| `Scale` | Global multiplier on durability **loss**, used for weapons, armor and rings. `0` = none, `0.5` = 2x durability, `0.1` = 10x, `0.01` = 100x, `1` = vanilla, `2` = half durability. |
+| `WeaponScale` / `ArmorScale` / `RingScale` | Optional. Type a number to give that kind its own multiplier. Blank (default) = use the global `Scale`. A kind set to exactly `1` is left completely alone. |
 | `SignMode` | `0` = negative changes are loss (default, verified), `1` = positive, `2` = both. |
 | `LogSamples` | Log the first N changes to `DS2DurabilityScale.log`. `0` = off. |
 
@@ -39,11 +40,12 @@ To uninstall, delete `DS2DurabilityScale.dll` and `DS2DurabilityScale.ini` from 
 Thanks to zofrea1, whose MIT-licensed [DS2-FPS-Unlock-Vanilla-Scholar](https://github.com/zofrea1/DS2-FPS-Unlock-Vanilla-Scholar) supplied the durability function signatures and the hook approach this mod is built on. Thanks to ChurchGuard for LazyLoader, which makes DLL mods like this one easy to install.
 
 ## How it works
-At startup a background thread scans the game's code for four exact byte signatures (weapon, armor, ring and ring-on-hit durability functions), then installs a 5-byte inline hook on each. The hook multiplies the incoming durability change by `Scale` when it is a loss, then calls the original function. Nothing on disk is modified.
+At startup a background thread scans the game's code for four exact byte signatures (weapon, armor, ring and ring-on-hit durability functions), then installs a 5-byte inline hook on each. The hook multiplies the incoming durability change by that kind's scale (its own value, or the global `Scale` if blank) when it is a loss, then calls the original function. Nothing on disk is modified.
 
 ## Known limits
-- Weapon hits are confirmed in play. The armor and ring hooks install but have not been confirmed in play yet (they should work).
+- Weapon hits, armor hits and ring on-hit changes are confirmed in play, each with its own scale. The plain ring hook installs but has not been seen firing (rings that drain on a timer may not go through it).
 - Rings that drain on a timer are not covered.
+- Settings are read when the game starts, so changes need a restart.
 - Not for the original (non-Scholar) DS2.
 - Offline use only. Using mods on FromSoftware's official servers is at your own risk. Tested working in SeamlessCoop.
 
@@ -55,7 +57,7 @@ Needs Visual Studio 2022 with the C++ x64 tools: run `build.bat`. It produces `D
 
 **Human role:** I (the author) decided what the mod should do, chose the options it offers (remove durability loss, or scale it by any multiplier), ran the build in the game myself, including with Seamless Co-op, checked that durability stayed put, and approved the final release. The source is public so anyone can review it.
 
-**Media (AI-Generated):** The text on the Nexus page, this README and the release notes was drafted by Claude. The mod includes no AI-generated art, textures, audio, voices or other assets.
+**Media (AI-Generated):** The text on the Nexus page, this README and the release notes was drafted by Claude. The mod itself includes no AI-generated art, textures, audio, voices or other assets. The cover image's layout and text were made with AI help; the Old Knight's Hammer in it is a render from the game.
 
 ## License
 MIT. See `LICENSE`. Not affiliated with FromSoftware or Bandai Namco. Back up your saves.
