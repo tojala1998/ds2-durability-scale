@@ -6,12 +6,12 @@
 DS2 Durability Scale stops your equipment from wearing out in Dark Souls II: Scholar of the First Sin, or slows the wear by any multiplier you choose. Set the number once in the ini and it applies automatically every time you launch. Weapons, armor and rings are covered. Only the loss is changed, so repairs and everything else work like the stock game. It runs inside your own game only, changes nothing on disk, and nobody else needs it installed.
 
 ## Installation instructions
-1. Download `DS2-Durability-Scale-1.1.0.zip` from the Releases page, or take `DS2DurabilityScale.dll` and `DS2DurabilityScale.ini` from the `dist` folder.
+1. Download the version you want from the Releases page (`...-No-Durability-Loss.zip`, `...-2x-Durability.zip` or `...-10x-Durability.zip`, each is the complete mod), or take `DS2DurabilityScale.dll` and `DS2DurabilityScale.ini` from the `dist` folder.
 2. Copy `DS2DurabilityScale.dll` and `DS2DurabilityScale.ini` into the game's `Game\dllMods` folder (the `Game` folder is next to `DarkSoulsII.exe`).
 3. If you use DS2-FPS-Unlock, open its ini and set `DurabilityFix = false`. It hooks the same functions and the two will conflict.
 4. Start the game OFFLINE and load your character.
 
-To change the amount, edit `DS2DurabilityScale.ini` with the game closed, or replace it with one of the preset inis (No Durability Loss, 2x, 10x) from the Releases page.
+To change the amount, edit `DS2DurabilityScale.ini` with the game closed, or download a different version. Restart the game after changing it.
 To check it works, hit something, then open `DS2DurabilityScale.log` in `Game\dllMods`. You should see lines like `delta=-0.2 -> -0`.
 To uninstall, delete `DS2DurabilityScale.dll` and `DS2DurabilityScale.ini` from `Game\dllMods`.
 
@@ -19,7 +19,7 @@ To uninstall, delete `DS2DurabilityScale.dll` and `DS2DurabilityScale.ini` from 
 - `Scale = 0` removes durability loss completely (default).
 - `Scale = 0.5` gives 2x durability, `Scale = 0.01` gives 100x, `Scale = 2` gives half durability (wears twice as fast), `Scale = 1` is vanilla. Any number from 0 up works. It scales how much durability you lose, it does not set the durability number itself.
 - Weapons, armor and rings can each get their own multiplier (`WeaponScale`, `ArmorScale`, `RingScale`). Leave a line blank and it uses the global `Scale`.
-- Preset inis: No Durability Loss, 2x Durability and 10x Durability. Replace your ini with one and restart the game.
+- Three ready-to-use downloads: No Durability Loss, 2x Durability and 10x Durability. Each is the complete mod, so you only need one.
 - An optional log (`LogSamples` in the ini, set 0 to turn it off) records the first changes it makes so you can verify it works.
 - Open source (MIT).
 
