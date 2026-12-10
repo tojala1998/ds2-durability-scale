@@ -46,6 +46,16 @@ const uint8_t kDurRingHit[] = {
     0x48, 0x89, 0x5C, 0x24, 0x10, 0x55, 0x56, 0x57, 0x48, 0x83, 0xEC, 0x60, 0x48, 0x8B, 0x05, 0xFD,
     0xBE, 0x41, 0x01, 0x48, 0x8B, 0xF1, 0x0F, 0x29};
 
+// Masks: 'x' = must match, '?' = any byte. The wildcards cover bytes that move between builds without the
+// function itself changing: the rip-relative displacement to a global, and the branch distance that depends on
+// where the code after it landed. Everything else, including the instructions that tell armor from ring, must match.
+#define X8 "xxxxxxxx"
+#define X16 X8 X8
+const char kMaskWeapon[] = X16 "xx";
+const char kMaskArmor[] = X16 X16 X16 X16 X16 X16 "????" "xxxx";    // jz rel32 wildcarded, then movzx r8d,bpl
+const char kMaskRing[] = X16 X16 X16 X16 X16 X16 "????" "xxxx";     // jz rel32 wildcarded, then mov edx,edi...
+const char kMaskRingHit[] = X8 "xxxxxxx" "????" "xxxxx";            // mov rax,[rip+disp] wildcarded
+
 // ---- settings ----
 struct Settings {
     float scale = 0.0f;       // multiplier applied to durability LOSS. 0 = none, 0.01 = 100x durability.
@@ -61,7 +71,6 @@ Settings g_set;
 HMODULE g_self = nullptr;
 std::string g_dir;
 std::atomic<int> g_samples{0};
-bool g_log_miss = false;
 
 void logf(const char* fmt, ...) {
     std::string path = g_dir + "DS2DurabilityScale.log";
@@ -183,43 +192,76 @@ bool install_hook(Hook& h, uint8_t* site, void* detour) {
 }
 
 // ---- pattern scan over the exe's executable sections ----
-uint8_t* find_pat(const uint8_t* pat, size_t n, int& hits) {
+bool bytes_match(const uint8_t* have, const uint8_t* pat, const char* mask, size_t n) {
+    for (size_t i = 0; i < n; ++i) {
+        if (mask && mask[i] == '?') continue;
+        if (have[i] != pat[i]) return false;
+    }
+    return true;
+}
+
+// Calls fn(section_start, section_size) for each committed executable section of the exe.
+template <class F>
+void for_each_code_section(F fn) {
     auto base = reinterpret_cast<uint8_t*>(GetModuleHandleW(nullptr));
     auto dos = reinterpret_cast<IMAGE_DOS_HEADER*>(base);
     auto nt = reinterpret_cast<IMAGE_NT_HEADERS*>(base + dos->e_lfanew);
     auto sec = IMAGE_FIRST_SECTION(nt);
-    uint8_t* found = nullptr;
-    hits = 0;
     for (WORD i = 0; i < nt->FileHeader.NumberOfSections; ++i, ++sec) {
         if (!(sec->Characteristics & IMAGE_SCN_MEM_EXECUTE)) continue;
         uint8_t* s = base + sec->VirtualAddress;
-        const size_t sz = sec->Misc.VirtualSize;
-        if (sz < n) continue;
         MEMORY_BASIC_INFORMATION mbi{};
         if (!VirtualQuery(s, &mbi, sizeof(mbi)) || mbi.State != MEM_COMMIT) continue;
-        for (size_t k = 0; k + n <= sz; ++k) {
-            if (s[k] == pat[0] && memcmp(s + k, pat, n) == 0) {
-                ++hits;
-                found = s + k;
-            }
-        }
+        fn(s, static_cast<size_t>(sec->Misc.VirtualSize));
     }
-    return hits == 1 ? found : nullptr;
 }
 
-uint8_t* find_unique(const uint8_t* pat, size_t n, const char* name) {
-    int hits = 0;
-    uint8_t* found = find_pat(pat, n, hits);
-    if (!found && g_log_miss) logf("%s: pattern matched %d times", name, hits);
-    return found;
+// Every place the (masked) pattern matches in the exe's code.
+std::vector<uint8_t*> find_all(const uint8_t* pat, size_t n, const char* mask) {
+    std::vector<uint8_t*> out;
+    for_each_code_section([&](uint8_t* s, size_t sz) {
+        if (sz < n) return;
+        for (size_t k = 0; k + n <= sz; ++k) {
+            if (s[k] == pat[0] && bytes_match(s + k, pat, mask, n)) out.push_back(s + k);
+        }
+    });
+    return out;
 }
 
-// If another mod has already replaced the first 5 bytes of this function with a jump (E9), returns the
-// function's address. We match everything AFTER those 5 bytes, then check for the jump in front of it.
-uint8_t* site_patched_by_other_mod(const uint8_t* pat, size_t n) {
-    int hits = 0;
-    uint8_t* tail = find_pat(pat + 5, n - 5, hits);
-    return (tail && tail[-5] == 0xE9) ? tail - 5 : nullptr;
+// If another mod has already replaced the first 5 bytes of this function with a jump (E9), these are the
+// function addresses. We match everything AFTER those 5 bytes, then check for the jump in front of it.
+std::vector<uint8_t*> find_patched_by_other_mod(const uint8_t* pat, size_t n, const char* mask) {
+    std::vector<uint8_t*> out;
+    for (uint8_t* tail : find_all(pat + 5, n - 5, mask ? mask + 5 : nullptr)) {
+        if (tail[-5] == 0xE9) out.push_back(tail - 5);
+    }
+    return out;
+}
+
+// For the log when a function is not found: the closest near-miss, so a build that moved something can be
+// told apart from a build where the function is simply gone.
+void log_closest(const char* name, const uint8_t* pat, size_t n, const char* mask) {
+    size_t best = 0;
+    uint8_t* where = nullptr;
+    for_each_code_section([&](uint8_t* s, size_t sz) {
+        if (sz < n) return;
+        for (size_t k = 0; k + n <= sz; ++k) {
+            if (s[k] != pat[0] || s[k + 1] != pat[1]) continue;
+            size_t score = 0, total = 0;
+            for (size_t i = 0; i < n; ++i) {
+                if (mask && mask[i] == '?') continue;
+                ++total;
+                if (s[k + i] == pat[i]) ++score;
+            }
+            if (score > best) { best = score; where = s + k; }
+            (void)total;
+        }
+    });
+    size_t fixed = 0;
+    for (size_t i = 0; i < n; ++i) if (!(mask && mask[i] == '?')) ++fixed;
+    if (where) logf("%s: closest code in this exe matches %zu of %zu fixed bytes (at +0x%llX)", name, best, fixed,
+                    static_cast<unsigned long long>(where - reinterpret_cast<uint8_t*>(GetModuleHandleW(nullptr))));
+    else logf("%s: nothing in this exe even starts like it", name);
 }
 
 // Chains in FRONT of another mod's hook. The function starts with the other mod's `E9 rel32`; we put our own
@@ -291,32 +333,78 @@ DWORD WINAPI worker(LPVOID) {
 
     // Each function is either found untouched (w/a/r/rh) or already patched by another mod, e.g. DS2-FPS-Unlock's
     // DurabilityFix (w2/a2/r2/rh2: the function's address, which starts with that mod's jump).
-    struct Target { const char* name; const uint8_t* sig; size_t n; bool want; uint8_t* clean; uint8_t* other; Hook* hook; void* detour; };
+    struct Target {
+        const char* name; const uint8_t* sig; size_t n; const char* mask; bool want;
+        uint8_t* clean; uint8_t* other; Hook* hook; void* detour;
+        std::vector<uint8_t*> clean_hits, other_hits;   // every match this round, before any tie-break
+    };
     Target targets[4] = {
-        {"weapon", kDurWeapon, sizeof(kDurWeapon), g_set.weapons, nullptr, nullptr, &g_weapon, reinterpret_cast<void*>(&hk_weapon)},
-        {"armor", kDurArmor, sizeof(kDurArmor), g_set.armor, nullptr, nullptr, &g_armor, reinterpret_cast<void*>(&hk_armor)},
-        {"ring", kDurRing, sizeof(kDurRing), g_set.rings, nullptr, nullptr, &g_ring, reinterpret_cast<void*>(&hk_ring)},
-        {"ring on-hit", kDurRingHit, sizeof(kDurRingHit), g_set.rings, nullptr, nullptr, &g_ringhit, reinterpret_cast<void*>(&hk_ringhit)},
+        {"weapon", kDurWeapon, sizeof(kDurWeapon), kMaskWeapon, g_set.weapons, nullptr, nullptr, &g_weapon, reinterpret_cast<void*>(&hk_weapon), {}, {}},
+        {"armor", kDurArmor, sizeof(kDurArmor), kMaskArmor, g_set.armor, nullptr, nullptr, &g_armor, reinterpret_cast<void*>(&hk_armor), {}, {}},
+        {"ring", kDurRing, sizeof(kDurRing), kMaskRing, g_set.rings, nullptr, nullptr, &g_ring, reinterpret_cast<void*>(&hk_ring), {}, {}},
+        {"ring on-hit", kDurRingHit, sizeof(kDurRingHit), kMaskRingHit, g_set.rings, nullptr, nullptr, &g_ringhit, reinterpret_cast<void*>(&hk_ringhit), {}, {}},
     };
 
+    {
+        auto base = reinterpret_cast<uint8_t*>(GetModuleHandleW(nullptr));
+        auto nt = reinterpret_cast<IMAGE_NT_HEADERS*>(base + reinterpret_cast<IMAGE_DOS_HEADER*>(base)->e_lfanew);
+        logf("game build: exe timestamp %lu. Functions are found by code pattern, not by exe hash or fixed address.",
+             static_cast<unsigned long>(nt->FileHeader.TimeDateStamp));
+    }
+
+    // The four functions sit next to each other in the exe (about 0x550 bytes from first to last in the Steam
+    // 1.03 build). A function whose pattern matches more than once is therefore settled by taking the match
+    // closest to the ones that matched exactly once.
+    constexpr intptr_t kNeighbourWindow = 0x2000;
+
     // Wait for the game's code to be readable and the signatures to be present.
+    bool gave_up = false;
     for (int attempt = 0; attempt < 240; ++attempt) {
-        g_log_miss = (attempt == 239);
         bool all = true;
         for (auto& t : targets) {
             if (!t.want || t.clean || t.other) continue;
-            t.clean = find_unique(t.sig, t.n, t.name);
-            if (!t.clean) t.other = site_patched_by_other_mod(t.sig, t.n);
-            if (!t.clean && !t.other) all = false;
+            t.clean_hits = find_all(t.sig, t.n, t.mask);
+            t.other_hits = find_patched_by_other_mod(t.sig, t.n, t.mask);
+            if (t.clean_hits.size() == 1 && t.other_hits.empty()) t.clean = t.clean_hits[0];
+            else if (t.clean_hits.empty() && t.other_hits.size() == 1) t.other = t.other_hits[0];
         }
+        // Tie-break the ambiguous ones against the functions that were found exactly once.
+        for (auto& t : targets) {
+            if (!t.want || t.clean || t.other) continue;
+            std::vector<uint8_t*> near_clean, near_other;
+            for (uint8_t* h : t.clean_hits) for (auto& o : targets) {
+                uint8_t* a = o.clean ? o.clean : o.other;
+                if (&o != &t && a && llabs(h - a) <= kNeighbourWindow) { near_clean.push_back(h); break; }
+            }
+            for (uint8_t* h : t.other_hits) for (auto& o : targets) {
+                uint8_t* a = o.clean ? o.clean : o.other;
+                if (&o != &t && a && llabs(h - a) <= kNeighbourWindow) { near_other.push_back(h); break; }
+            }
+            if (near_clean.size() == 1 && near_other.empty()) {
+                t.clean = near_clean[0];
+                logf("%s: pattern matched %zu places; using the one next to the other durability functions",
+                     t.name, t.clean_hits.size());
+            } else if (near_clean.empty() && near_other.size() == 1) {
+                t.other = near_other[0];
+            }
+        }
+        for (auto& t : targets) if (t.want && !t.clean && !t.other) all = false;
         if (all) break;
         if (attempt == 239) {
-            logf("gave up: some patterns were not found (wrong game version?). If you're using "
+            gave_up = true;
+            logf("gave up: some patterns were not found (different game build?). If you're using "
                  "DS2-FPS-Unlock by zofrea1 you must turn off its DurabilityFix setting.");
+            for (auto& t : targets) {
+                if (!t.want || t.clean || t.other) continue;
+                logf("%s: not found (%zu plain matches, %zu behind another mod's jump)", t.name,
+                     t.clean_hits.size(), t.other_hits.size());
+                log_closest(t.name, t.sig, t.n, t.mask);
+            }
             // still install what we did find
         }
         Sleep(500);
     }
+    (void)gave_up;
 
     bool chained = false, failed_chain = false;
     for (auto& t : targets) {

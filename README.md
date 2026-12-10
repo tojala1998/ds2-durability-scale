@@ -33,7 +33,7 @@ To uninstall, delete `DS2DurabilityScale.dll` and `DS2DurabilityScale.ini` from 
 | `LogSamples` | Log the first N changes to `DS2DurabilityScale.log`. `0` = off. |
 
 ## Requirements
-- Dark Souls II: Scholar of the First Sin (64-bit). The mod finds the durability functions by scanning the game's code instead of using fixed addresses, so it should work on other builds too. It was tested on the Steam version 1.03 build only. If a build's code is different enough that the functions can't be found, the mod does nothing.
+- Dark Souls II: Scholar of the First Sin (64-bit). The mod finds the durability functions by scanning the game's code, not by fixed addresses or a hash of the exe, and it ignores the bytes that shift between builds (jump distances and the offset to a global). It should therefore work on other builds of the game. It has only been tested in play on the Steam version 1.03 build (exe timestamp 1663233821). If a build's code for these functions is different, the mod does nothing and `DS2DurabilityScale.log` says which function was not found.
 - [LazyLoader by ChurchGuard](https://www.nexusmods.com/darksouls3/mods/677) or another DLL loader that loads files from `Game\dllMods`.
 
 ## Compatibility
@@ -45,7 +45,7 @@ To uninstall, delete `DS2DurabilityScale.dll` and `DS2DurabilityScale.ini` from 
 Thanks to zofrea1, whose MIT-licensed [DS2-FPS-Unlock-Vanilla-Scholar](https://github.com/zofrea1/DS2-FPS-Unlock-Vanilla-Scholar) supplied the durability function signatures and the hook approach this mod is built on. Thanks to ChurchGuard for LazyLoader, which makes DLL mods like this one easy to install.
 
 ## How it works
-At startup a background thread scans the game's code for four exact byte signatures (weapon, armor, ring and ring-on-hit durability functions), then installs a 5-byte inline hook on each. The hook multiplies the incoming durability change by that kind's scale (its own value, or the global `Scale` if blank) when it is a loss, then calls the original function. Nothing on disk is modified.
+At startup a background thread scans the game's code for four byte patterns (weapon, armor, ring and ring-on-hit durability functions), then installs a 5-byte inline hook on each. The patterns skip the few bytes that differ between builds, such as jump distances and the offset to a global, and if a pattern matches more than once the match next to the other three functions is used. If a function can't be found, the log says so and names the closest near-match. The hook multiplies the incoming durability change by that kind's scale (its own value, or the global `Scale` if blank) when it is a loss, then calls the original function. Nothing on disk is modified.
 
 ## Known limits
 - Weapon hits, armor hits and ring on-hit changes are confirmed in play, each with its own scale. The plain ring hook installs but has not been seen firing (rings that drain on a timer may not go through it).
