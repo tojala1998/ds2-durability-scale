@@ -15,7 +15,7 @@ To uninstall, delete `DS2DurabilityScale.dll` and `DS2DurabilityScale.ini` from 
 
 ## Main features
 - `Scale = 0` removes durability loss completely (default).
-- `Scale = 0.5` gives 2x durability, `Scale = 0.01` gives 100x, `Scale = 1` is vanilla. Any number from 0 up works. It scales how much durability you lose, it does not set the durability number itself.
+- `Scale = 0.5` gives 2x durability, `Scale = 0.01` gives 100x, `Scale = 2` gives half durability (wears twice as fast), `Scale = 1` is vanilla. Any number from 0 up works. It scales how much durability you lose, it does not set the durability number itself.
 - Weapons, armor and rings can each be switched on or off in the ini.
 - An optional log (`LogSamples` in the ini, set 0 to turn it off) records the first changes it makes so you can verify it works.
 - Open source (MIT).
@@ -23,7 +23,7 @@ To uninstall, delete `DS2DurabilityScale.dll` and `DS2DurabilityScale.ini` from 
 ### Settings (`DS2DurabilityScale.ini`)
 | Key | Meaning |
 |---|---|
-| `Scale` | Multiplier on durability **loss**. `0` = none, `0.5` = 2x durability, `0.01` = 100x, `1` = vanilla. |
+| `Scale` | Multiplier on durability **loss**. `0` = none, `0.5` = 2x durability, `0.01` = 100x, `1` = vanilla, `2` = half durability. |
 | `Weapons` / `Armor` / `Rings` | `1` / `0` to include or exclude each. |
 | `SignMode` | `0` = negative changes are loss (default, verified), `1` = positive, `2` = both. |
 | `LogSamples` | Log the first N changes to `DS2DurabilityScale.log`. `0` = off. |
