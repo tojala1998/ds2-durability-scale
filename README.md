@@ -9,8 +9,7 @@ DS2 Durability Scale stops your equipment from wearing out in Dark Souls II: Sch
 0. You need a DLL loader that loads files from `Game\dllMods`. [LazyLoader by Church Guard](https://www.nexusmods.com/darksouls3/mods/677) works: copy its `dinput8.dll`, `lazyLoad.ini` and a `dllMods` folder into the game's `Game` folder (next to `DarkSoulsII.exe`). Skip this if you already have one set up.
 1. Download the version you want from the Releases page (`...-No-Durability-Loss.zip`, `...-2x-Durability.zip` or `...-10x-Durability.zip`, each is the complete mod), or take `DS2DurabilityScale.dll` and `DS2DurabilityScale.ini` from the `dist` folder.
 2. Copy `DS2DurabilityScale.dll` and `DS2DurabilityScale.ini` into the game's `Game\dllMods` folder (the `Game` folder is next to `DarkSoulsII.exe`).
-3. If you use DS2-FPS-Unlock by zofrea1, you don't need to change anything. See Compatibility below.
-4. Start the game OFFLINE and load your character.
+3. Start the game OFFLINE and load your character.
 
 To change the amount, edit `DS2DurabilityScale.ini` with the game closed, or download a different version. Restart the game after changing it.
 To check it works, hit something, then open `DS2DurabilityScale.log` in `Game\dllMods`. You should see lines like `delta=-0.2 -> -0`.
