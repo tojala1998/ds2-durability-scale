@@ -183,13 +183,13 @@ bool install_hook(Hook& h, uint8_t* site, void* detour) {
 }
 
 // ---- pattern scan over the exe's executable sections ----
-uint8_t* find_unique(const uint8_t* pat, size_t n, const char* name) {
+uint8_t* find_pat(const uint8_t* pat, size_t n, int& hits) {
     auto base = reinterpret_cast<uint8_t*>(GetModuleHandleW(nullptr));
     auto dos = reinterpret_cast<IMAGE_DOS_HEADER*>(base);
     auto nt = reinterpret_cast<IMAGE_NT_HEADERS*>(base + dos->e_lfanew);
     auto sec = IMAGE_FIRST_SECTION(nt);
     uint8_t* found = nullptr;
-    int hits = 0;
+    hits = 0;
     for (WORD i = 0; i < nt->FileHeader.NumberOfSections; ++i, ++sec) {
         if (!(sec->Characteristics & IMAGE_SCN_MEM_EXECUTE)) continue;
         uint8_t* s = base + sec->VirtualAddress;
@@ -204,11 +204,51 @@ uint8_t* find_unique(const uint8_t* pat, size_t n, const char* name) {
             }
         }
     }
-    if (hits != 1) {
-        if (g_log_miss) logf("%s: pattern matched %d times", name, hits);
-        return nullptr;
-    }
+    return hits == 1 ? found : nullptr;
+}
+
+uint8_t* find_unique(const uint8_t* pat, size_t n, const char* name) {
+    int hits = 0;
+    uint8_t* found = find_pat(pat, n, hits);
+    if (!found && g_log_miss) logf("%s: pattern matched %d times", name, hits);
     return found;
+}
+
+// If another mod has already replaced the first 5 bytes of this function with a jump (E9), returns the
+// function's address. We match everything AFTER those 5 bytes, then check for the jump in front of it.
+uint8_t* site_patched_by_other_mod(const uint8_t* pat, size_t n) {
+    int hits = 0;
+    uint8_t* tail = find_pat(pat + 5, n - 5, hits);
+    return (tail && tail[-5] == 0xE9) ? tail - 5 : nullptr;
+}
+
+// Chains in FRONT of another mod's hook. The function starts with the other mod's `E9 rel32`; we put our own
+// jump there and make our trampoline continue into the other mod's detour, so both effects apply
+// (this mod scales the loss, then the other mod does its own adjustment).
+bool install_hook_over_jmp(Hook& h, uint8_t* site, void* detour, uint8_t** their_detour) {
+    int32_t old_rel = 0;
+    memcpy(&old_rel, site + 1, 4);
+    uint8_t* theirs = site + 5 + old_rel;
+    uint8_t* block = alloc_near(site, 64);
+    if (!block) return false;
+    uint8_t* gateway = block;        // 14 bytes: jump to our detour
+    uint8_t* tramp = block + 16;     // 14 bytes: jump to the other mod's detour
+    write_abs_jmp(gateway, detour);
+    write_abs_jmp(tramp, theirs);
+    DWORD old = 0;
+    if (!VirtualProtect(site, 5, PAGE_EXECUTE_READWRITE, &old)) return false;
+    memcpy(h.original, site, 5);
+    const int32_t rel = static_cast<int32_t>(reinterpret_cast<intptr_t>(gateway) - (reinterpret_cast<intptr_t>(site) + 5));
+    site[0] = 0xE9;
+    memcpy(site + 1, &rel, 4);
+    VirtualProtect(site, 5, old, &old);
+    FlushInstructionCache(GetCurrentProcess(), site, 5);
+    FlushInstructionCache(GetCurrentProcess(), block, 64);
+    h.target = site;
+    h.trampoline = tramp;
+    h.installed = true;
+    if (their_detour) *their_detour = theirs;
+    return true;
 }
 
 // ---- detours ----
@@ -249,27 +289,60 @@ DWORD WINAPI worker(LPVOID) {
     logf("DS2DurabilityScale starting. WeaponScale=%g ArmorScale=%g RingScale=%g (a type at exactly 1 is left alone) "
          "SignMode=%d", g_set.scale_w, g_set.scale_a, g_set.scale_r, g_set.sign);
 
+    // Each function is either found untouched (w/a/r/rh) or already patched by another mod, e.g. DS2-FPS-Unlock's
+    // DurabilityFix (w2/a2/r2/rh2: the function's address, which starts with that mod's jump).
+    struct Target { const char* name; const uint8_t* sig; size_t n; bool want; uint8_t* clean; uint8_t* other; Hook* hook; void* detour; };
+    Target targets[4] = {
+        {"weapon", kDurWeapon, sizeof(kDurWeapon), g_set.weapons, nullptr, nullptr, &g_weapon, reinterpret_cast<void*>(&hk_weapon)},
+        {"armor", kDurArmor, sizeof(kDurArmor), g_set.armor, nullptr, nullptr, &g_armor, reinterpret_cast<void*>(&hk_armor)},
+        {"ring", kDurRing, sizeof(kDurRing), g_set.rings, nullptr, nullptr, &g_ring, reinterpret_cast<void*>(&hk_ring)},
+        {"ring on-hit", kDurRingHit, sizeof(kDurRingHit), g_set.rings, nullptr, nullptr, &g_ringhit, reinterpret_cast<void*>(&hk_ringhit)},
+    };
+
     // Wait for the game's code to be readable and the signatures to be present.
-    uint8_t *w = nullptr, *a = nullptr, *r = nullptr, *rh = nullptr;
     for (int attempt = 0; attempt < 240; ++attempt) {
         g_log_miss = (attempt == 239);
-        w = g_set.weapons ? find_unique(kDurWeapon, sizeof(kDurWeapon), "weapon") : nullptr;
-        a = g_set.armor ? find_unique(kDurArmor, sizeof(kDurArmor), "armor") : nullptr;
-        r = g_set.rings ? find_unique(kDurRing, sizeof(kDurRing), "ring") : nullptr;
-        rh = g_set.rings ? find_unique(kDurRingHit, sizeof(kDurRingHit), "ringhit") : nullptr;
-        const bool ok = (!g_set.weapons || w) && (!g_set.armor || a) && (!g_set.rings || (r && rh));
-        if (ok) break;
+        bool all = true;
+        for (auto& t : targets) {
+            if (!t.want || t.clean || t.other) continue;
+            t.clean = find_unique(t.sig, t.n, t.name);
+            if (!t.clean) t.other = site_patched_by_other_mod(t.sig, t.n);
+            if (!t.clean && !t.other) all = false;
+        }
+        if (all) break;
         if (attempt == 239) {
-            logf("gave up: some patterns were not found (is another mod already hooking these functions? "
-                 "turn off DurabilityFix in DS2-FPS-Unlock*.ini)");
+            logf("gave up: some patterns were not found (wrong game version?). If you're using "
+                 "DS2-FPS-Unlock by zofrea1 you must turn off its DurabilityFix setting.");
             // still install what we did find
         }
         Sleep(500);
     }
-    if (w && install_hook(g_weapon, w, reinterpret_cast<void*>(&hk_weapon))) logf("weapon hook installed at %p", w);
-    if (a && install_hook(g_armor, a, reinterpret_cast<void*>(&hk_armor))) logf("armor hook installed at %p", a);
-    if (r && install_hook(g_ring, r, reinterpret_cast<void*>(&hk_ring))) logf("ring hook installed at %p", r);
-    if (rh && install_hook(g_ringhit, rh, reinterpret_cast<void*>(&hk_ringhit))) logf("ring on-hit hook installed at %p", rh);
+
+    bool chained = false, failed_chain = false;
+    for (auto& t : targets) {
+        if (t.clean) {
+            if (install_hook(*t.hook, t.clean, t.detour)) logf("%s hook installed at %p", t.name, t.clean);
+        } else if (t.other) {
+            uint8_t* theirs = nullptr;
+            if (install_hook_over_jmp(*t.hook, t.other, t.detour, &theirs)) {
+                logf("%s hook installed at %p, chained in front of another mod's hook (its code is at %p)", t.name, t.other, theirs);
+                chained = true;
+            } else {
+                failed_chain = true;
+            }
+        }
+    }
+    if (chained && !failed_chain) {
+        logf("NOTE: another mod had already hooked the durability functions (almost certainly DS2-FPS-Unlock's "
+             "DurabilityFix). This mod was chained in front of it, so both apply: the loss is scaled here first, then "
+             "by the other mod's frame-rate correction. If durability does not behave as expected, set "
+             "DurabilityFix = false in every DS2-FPS-Unlock*.ini in the Game folder and restart.");
+    }
+    if (failed_chain) {
+        logf("CONFLICT: another mod has already patched the durability functions and this mod could not chain "
+             "onto it. If you're using DS2-FPS-Unlock by zofrea1 you must turn off its DurabilityFix setting: "
+             "set DurabilityFix = false in every DS2-FPS-Unlock*.ini in the Game folder, then restart the game.");
+    }
     return 0;
 }
 
