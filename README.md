@@ -55,6 +55,9 @@ At startup a background thread scans the game's code for four byte patterns (wea
 - Offline use only. Using mods on FromSoftware's official servers is at your own risk. Tested working in SeamlessCoop.
 
 ## Changelog
+**1.1.3**
+- Better chance of working on other builds of the game. The durability functions are found by code pattern that ignores the bytes that shift between builds (jump distances and the offset to a global), a look-alike match is settled by taking the one next to the others, and the log now shows the exe build and the closest near-match if a function can't be found. Tested in play on Steam 1.03 only.
+
 **1.1.2**
 - Works together with DS2-FPS-Unlock's DurabilityFix. If another mod has already hooked the durability functions, this mod now chains in front of it instead of failing, so both apply. The log says so with a clear note.
 
