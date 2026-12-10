@@ -54,6 +54,21 @@ At startup a background thread scans the game's code for four exact byte signatu
 - Not for the original (non-Scholar) DS2.
 - Offline use only. Using mods on FromSoftware's official servers is at your own risk. Tested working in SeamlessCoop.
 
+## Changelog
+**1.1.2**
+- Works together with DS2-FPS-Unlock's DurabilityFix. If another mod has already hooked the durability functions, this mod now chains in front of it instead of failing, so both apply. The log says so with a clear note.
+
+**1.1.1**
+- If no ini is found next to the DLL, it creates a default one (no durability loss) that you can edit later. An existing ini is never overwritten.
+
+**1.1.0**
+- Weapons, armor and rings can each have their own multiplier (`WeaponScale`, `ArmorScale`, `RingScale`). A blank line uses the global `Scale`.
+- Much clearer ini, and three ready-to-use downloads: No Durability Loss, 2x Durability and 10x Durability.
+- Existing 1.0.0 inis still work.
+
+**1.0.0**
+- First release. Removes durability loss, or scales it by one multiplier, for weapons, armor and rings.
+
 ## Build
 Needs Visual Studio 2022 with the C++ x64 tools: run `build.bat`. It produces `DS2DurabilityScale.dll`.
 
