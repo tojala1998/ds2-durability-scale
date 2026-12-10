@@ -1,5 +1,7 @@
 # DS2 Durability Scale - Remove or Multiply Durability (SotFS DLL)
 
+![DS2 Durability Scale](assets/cover.png)
+
 ## Description
 DS2 Durability Scale stops your equipment from wearing out in Dark Souls II: Scholar of the First Sin, or slows the wear by any multiplier you choose. Set the number once in the ini and it applies automatically every time you launch. Weapons, armor and rings are covered. Only the loss is changed, so repairs and everything else work like the stock game. It runs inside your own game only, changes nothing on disk, and nobody else needs it installed.
 
