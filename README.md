@@ -6,6 +6,7 @@
 DS2 Durability Scale stops your equipment from wearing out in Dark Souls II: Scholar of the First Sin, or slows the wear by any multiplier you choose. Set the number once in the ini and it applies automatically every time you launch. Weapons, armor and rings are covered. Only the loss is changed, so repairs and everything else work like the stock game. It runs inside your own game only, changes nothing on disk, and nobody else needs it installed.
 
 ## Installation instructions
+0. You need a DLL loader that loads files from `Game\dllMods`. [LazyLoader by Church Guard](https://www.nexusmods.com/darksouls3/mods/677) works: copy its `dinput8.dll`, `lazyLoad.ini` and a `dllMods` folder into the game's `Game` folder (next to `DarkSoulsII.exe`). Skip this if you already have one set up.
 1. Download the version you want from the Releases page (`...-No-Durability-Loss.zip`, `...-2x-Durability.zip` or `...-10x-Durability.zip`, each is the complete mod), or take `DS2DurabilityScale.dll` and `DS2DurabilityScale.ini` from the `dist` folder.
 2. Copy `DS2DurabilityScale.dll` and `DS2DurabilityScale.ini` into the game's `Game\dllMods` folder (the `Game` folder is next to `DarkSoulsII.exe`).
 3. If you use DS2-FPS-Unlock, open its ini and set `DurabilityFix = false`. It hooks the same functions and the two will conflict.
