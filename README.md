@@ -9,7 +9,7 @@ DS2 Durability Scale stops your equipment from wearing out in Dark Souls II: Sch
 0. You need a DLL loader that loads files from `Game\dllMods`. [LazyLoader by Church Guard](https://www.nexusmods.com/darksouls3/mods/677) works: copy its `dinput8.dll`, `lazyLoad.ini` and a `dllMods` folder into the game's `Game` folder (next to `DarkSoulsII.exe`). Skip this if you already have one set up.
 1. Download the version you want from the Releases page (`...-No-Durability-Loss.zip`, `...-2x-Durability.zip` or `...-10x-Durability.zip`, each is the complete mod), or take `DS2DurabilityScale.dll` and `DS2DurabilityScale.ini` from the `dist` folder.
 2. Copy `DS2DurabilityScale.dll` and `DS2DurabilityScale.ini` into the game's `Game\dllMods` folder (the `Game` folder is next to `DarkSoulsII.exe`).
-3. If you use DS2-FPS-Unlock, open its ini and set `DurabilityFix = false`. It hooks the same functions and the two will conflict.
+3. If you use DS2-FPS-Unlock by zofrea1, you don't need to change anything. See Compatibility below.
 4. Start the game OFFLINE and load your character.
 
 To change the amount, edit `DS2DurabilityScale.ini` with the game closed, or download a different version. Restart the game after changing it.
@@ -36,7 +36,13 @@ To uninstall, delete `DS2DurabilityScale.dll` and `DS2DurabilityScale.ini` from 
 ## Requirements
 - Steam version of Dark Souls II: Scholar of the First Sin, version 1.03 (64-bit). On any other build the mod may do nothing.
 - [LazyLoader by ChurchGuard](https://www.nexusmods.com/darksouls3/mods/677) or another DLL loader that loads files from `Game\dllMods`.
-- Optional: DS2-FPS-Unlock by zofrea1, with `DurabilityFix` turned off.
+- Optional: DS2-FPS-Unlock by zofrea1 (works with `DurabilityFix` on or off, see Compatibility).
+
+## Compatibility
+- **DS2-FPS-Unlock by zofrea1:** works with it, with `DurabilityFix` on or off. Both mods change the same durability functions. If FPS-unlock's `DurabilityFix` is on, this mod chains in front of it, so both apply: the loss is scaled by this mod first, then by FPS-unlock's frame-rate correction. The log (`DS2DurabilityScale.log`) then says "chained in front of another mod's hook". Tested in play with `Scale = 0.5` and `DurabilityFix = true`.
+- **If the log says CONFLICT:** the mod could not chain onto the other mod's hook. If you're using DS2-FPS-Unlock by zofrea1 you must then turn off its `DurabilityFix` (set `DurabilityFix = false` in every `DS2-FPS-Unlock*.ini` in the Game folder) and restart the game.
+- **Other mods that change durability:** handled the same way when they patch the game before this mod starts. A mod that patches after this one, or one that keeps rewriting its own patch, can break either mod. Turn one of them off.
+- **DLL loaders:** needs a loader that loads files from `Game\dllMods`, such as LazyLoader.
 
 ## Shout outs
 Thanks to zofrea1, whose MIT-licensed [DS2-FPS-Unlock-Vanilla-Scholar](https://github.com/zofrea1/DS2-FPS-Unlock-Vanilla-Scholar) supplied the durability function signatures and the hook approach this mod is built on. Thanks to ChurchGuard for LazyLoader, which makes DLL mods like this one easy to install.
