@@ -33,7 +33,7 @@ To uninstall, delete `DS2DurabilityScale.dll` and `DS2DurabilityScale.ini` from 
 | `LogSamples` | Log the first N changes to `DS2DurabilityScale.log`. `0` = off. |
 
 ## Requirements
-- Steam version of Dark Souls II: Scholar of the First Sin, version 1.03 (64-bit). On any other build the mod may do nothing.
+- Dark Souls II: Scholar of the First Sin (64-bit). The mod finds the durability functions by scanning the game's code instead of using fixed addresses, so it should work on other builds too. It was tested on the Steam version 1.03 build only. If a build's code is different enough that the functions can't be found, the mod does nothing.
 - [LazyLoader by ChurchGuard](https://www.nexusmods.com/darksouls3/mods/677) or another DLL loader that loads files from `Game\dllMods`.
 
 ## Compatibility
