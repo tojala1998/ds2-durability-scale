@@ -18,6 +18,8 @@
 #include <string>
 #include <vector>
 
+#include "default_ini.h"
+
 namespace {
 
 // ---- signatures (from patches.cpp of the project above) ----
@@ -76,6 +78,21 @@ void logf(const char* fmt, ...) {
     fclose(f);
 }
 
+// If there is no ini next to the DLL, write the default one so it can be edited later.
+// CREATE_NEW means an existing ini is never touched or overwritten.
+void ensure_default_ini(const std::string& ini) {
+    HANDLE h = CreateFileA(ini.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (h == INVALID_HANDLE_VALUE) return;  // already exists (the normal case) or folder not writable
+    // The raw string uses \n; write it with Windows line endings so Notepad shows it properly.
+    std::string text;
+    for (const char* p = kDefaultIni; *p; ++p) {
+        if (*p == '\n') text += '\r';
+        text += *p;
+    }
+    DWORD written = 0;
+    WriteFile(h, text.data(), static_cast<DWORD>(text.size()), &written, nullptr);
+    CloseHandle(h);
+}
 void load_settings() {
     char path[MAX_PATH]{};
     GetModuleFileNameA(g_self, path, MAX_PATH);
@@ -83,6 +100,7 @@ void load_settings() {
     size_t slash = p.find_last_of("\\/");
     g_dir = p.substr(0, slash + 1);
     const std::string ini = g_dir + "DS2DurabilityScale.ini";
+    ensure_default_ini(ini);
     char buf[64]{};
     GetPrivateProfileStringA("Durability", "Scale", "0", buf, sizeof(buf), ini.c_str());
     g_set.scale = static_cast<float>(atof(buf));

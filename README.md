@@ -20,6 +20,7 @@ To uninstall, delete `DS2DurabilityScale.dll` and `DS2DurabilityScale.ini` from 
 - `Scale = 0.5` gives 2x durability, `Scale = 0.01` gives 100x, `Scale = 2` gives half durability (wears twice as fast), `Scale = 1` is vanilla. Any number from 0 up works. It scales how much durability you lose, it does not set the durability number itself.
 - Weapons, armor and rings can each get their own multiplier (`WeaponScale`, `ArmorScale`, `RingScale`). Leave a line blank and it uses the global `Scale`.
 - Three ready-to-use downloads: No Durability Loss, 2x Durability and 10x Durability. Each is the complete mod, so you only need one.
+- If no ini is found next to the DLL, it creates a default one (no durability loss) that you can edit later. An existing ini is never overwritten.
 - An optional log (`LogSamples` in the ini, set 0 to turn it off) records the first changes it makes so you can verify it works.
 - Open source (MIT).
 
